@@ -13,22 +13,27 @@ fn finds_the_process_listening_on_a_local_port() {
         assert!(output.status.success(), "{:?}", output.stderr);
         let stdout = String::from_utf8(output.stdout).unwrap();
         let pid = std::process::id().to_string();
-        assert_eq!(stdout.lines().next(), Some("PID\tTYPE\tAPP\tPORT"));
-        assert!(
-            stdout.lines().any(
-                |row| matches!(row.split('\t').collect::<Vec<_>>().as_slice(),
-        [p, "TCP", app, n] if *p == pid && !app.is_empty() && *n == port)
-            ),
-            "{stdout}"
+        let mut lines = stdout.lines();
+        let header = lines.next().unwrap();
+        assert_eq!(
+            header.split_whitespace().collect::<Vec<_>>(),
+            ["PID", "TYPE", "APP", "PORT"]
         );
-        if pattern.ends_with('*') {
-            assert!(stdout.lines().skip(1).all(|row| {
-                row.split('\t')
-                    .next_back()
-                    .unwrap()
-                    .starts_with(pattern.trim_end_matches('*'))
-            }));
+        let port_column = header.find("PORT").unwrap();
+        let mut found = false;
+        for row in lines {
+            let (process, printed_port) = row.rsplit_once(' ').unwrap();
+            assert_eq!(process.chars().count() + 1, port_column);
+            let mut fields = process.split_whitespace();
+            let printed_pid = fields.next().unwrap();
+            assert_eq!(fields.next(), Some("TCP"));
+            assert!(fields.next().is_some());
+            found |= printed_pid == pid && printed_port == port;
+            if let Some(prefix) = pattern.strip_suffix('*') {
+                assert!(printed_port.starts_with(prefix));
+            }
         }
+        assert!(found, "{stdout}");
     }
 }
 

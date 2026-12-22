@@ -69,6 +69,7 @@ fn run() -> Result<(), String> {
     }
     eprint!("{}", String::from_utf8_lossy(&output.stderr));
     let mut seen = HashSet::new();
+    let mut rows = vec![("PID", "TYPE", "APP", "PORT")];
     let mut app = "";
     let fields = String::from_utf8_lossy(&output.stdout);
     let mut pid = "";
@@ -82,15 +83,18 @@ fn run() -> Result<(), String> {
             .and_then(|name| name.rsplit_once(':'))
         {
             if port.starts_with(prefix.unwrap_or("")) && seen.insert((pid, port)) {
-                if seen.len() == 1 {
-                    println!("PID\tTYPE\tAPP\tPORT");
-                }
-                println!("{pid}\tTCP\t{app}\t{port}");
+                rows.push((pid, "TCP", app, port));
             }
         }
     }
     if seen.is_empty() {
         println!("No visible TCP listener on port {pattern}.");
+        return Ok(());
+    }
+    let pid_width = rows.iter().map(|row| row.0.len()).max().unwrap();
+    let app_width = rows.iter().map(|row| row.2.chars().count()).max().unwrap();
+    for (pid, kind, app, port) in rows {
+        println!("{pid:<pid_width$}  {kind:<4}  {app:<app_width$}  {port}");
     }
     Ok(())
 }
