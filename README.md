@@ -20,10 +20,7 @@ whatport --tcp    # All listening TCP ports
 whatport --udp    # All bound UDP ports, including connected UDP sockets
 whatport --udp 53 # Processes using local UDP port 53
 whatport --udp '10*' # Local UDP ports starting with 10
-whatport --quic   # UDP sockets with local or remote port 443
 ```
-
-`--quic` identifies candidates by port. Other UDP traffic can use port 443, and QUIC can use other ports. The table and optional port filter use the local port.
 
 For example, a local server on port 8080 might produce:
 

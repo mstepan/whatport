@@ -92,27 +92,3 @@ fn lists_only_the_selected_protocol() {
         }
     }
 }
-
-#[test]
-fn quic_selects_udp_peers_on_port_443() {
-    let candidate = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-    candidate.connect(("127.0.0.1", 443)).unwrap();
-    let other = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_whatport"))
-        .arg("--quic")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    let pid = std::process::id().to_string();
-    let ports: Vec<_> = stdout
-        .lines()
-        .skip(1)
-        .filter_map(|row| {
-            let mut fields = row.split_whitespace();
-            (fields.next()? == pid && fields.next()? == "UDP").then(|| fields.next_back().unwrap())
-        })
-        .collect();
-    assert!(ports.contains(&candidate.local_addr().unwrap().port().to_string().as_str()));
-    assert!(!ports.contains(&other.local_addr().unwrap().port().to_string().as_str()));
-}

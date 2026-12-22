@@ -20,14 +20,13 @@ use libproc::{
 enum Protocol {
     Tcp,
     Udp,
-    Quic,
 }
 
 impl Protocol {
     fn label(self) -> &'static str {
         match self {
             Self::Tcp => "TCP",
-            Self::Udp | Self::Quic => "UDP",
+            Self::Udp => "UDP",
         }
     }
 
@@ -42,18 +41,9 @@ impl Protocol {
                 }
                 tcp.tcpsi_ini.insi_lport
             }
-            (Self::Udp | Self::Quic, SocketInfoKind::In)
-                if socket.soi_protocol == libc::IPPROTO_UDP =>
-            {
+            (Self::Udp, SocketInfoKind::In) if socket.soi_protocol == libc::IPPROTO_UDP => {
                 // SAFETY: the Internet socket kind selects pri_in.
-                let inet = unsafe { socket.soi_proto.pri_in };
-                if matches!(self, Self::Quic)
-                    && u16::from_be(inet.insi_lport as u16) != 443
-                    && u16::from_be(inet.insi_fport as u16) != 443
-                {
-                    return None;
-                }
-                inet.insi_lport
+                unsafe { socket.soi_proto.pri_in.insi_lport }
             }
             _ => return None,
         };
@@ -79,7 +69,7 @@ fn expanded_star(args: &[OsString]) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    const USAGE: &str = "Usage: whatport [--tcp | --udp | --quic] [port | 'prefix*' | '*']";
+    const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut protocol = None;
     let mut operands = Vec::new();
@@ -87,7 +77,6 @@ fn run() -> Result<(), String> {
         let selected = match arg.to_str() {
             Some("--tcp") => Protocol::Tcp,
             Some("--udp") => Protocol::Udp,
-            Some("--quic") => Protocol::Quic,
             _ => {
                 operands.push(arg);
                 continue;
@@ -158,7 +147,6 @@ fn run() -> Result<(), String> {
         let description = match protocol {
             Protocol::Tcp => "TCP listener",
             Protocol::Udp => "UDP socket",
-            Protocol::Quic => "QUIC candidate",
         };
         println!("No visible {description} on port {pattern}.");
         return Ok(());
