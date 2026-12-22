@@ -60,8 +60,8 @@ fn lists_only_the_selected_protocol() {
     let udp = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
     let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     for (flag, port, label) in [
-        ("-udp", udp.local_addr().unwrap().port(), "UDP"),
-        ("-tcp", tcp.local_addr().unwrap().port(), "TCP"),
+        ("--udp", udp.local_addr().unwrap().port(), "UDP"),
+        ("--tcp", tcp.local_addr().unwrap().port(), "TCP"),
     ] {
         let port = port.to_string();
         let prefix = format!("{}*", &port[..port.len() - 1]);

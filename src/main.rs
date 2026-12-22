@@ -69,14 +69,14 @@ fn expanded_star(args: &[OsString]) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    const USAGE: &str = "Usage: whatport [-tcp | -udp] [port | 'prefix*' | '*']";
+    const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut protocol = None;
     let mut operands = Vec::new();
     for arg in args {
         let selected = match arg.to_str() {
-            Some("-tcp") => Protocol::Tcp,
-            Some("-udp") => Protocol::Udp,
+            Some("--tcp") => Protocol::Tcp,
+            Some("--udp") => Protocol::Udp,
             _ => {
                 operands.push(arg);
                 continue;
