@@ -1,6 +1,6 @@
 # Working on whatport
 
-- Keep the CLI focused on macOS TCP listeners. The lookup in `src/main.rs` uses the system copy of `/usr/sbin/lsof`.
+- Keep the CLI focused on macOS TCP listeners. The lookup in `src/main.rs` uses the `libproc` crate to inspect process file descriptors.
 - Preserve exact-port, prefix, and all-port queries when changing argument handling. Check `whatport-shell.sh` for the interactive Bash and Zsh behavior.
 - Run `cargo fmt --check` and `cargo test` on macOS after Rust changes. The integration tests in `tests/listener.rs` use a live loopback listener and exercise shell wildcard expansion.
 - Update the usage examples in `README.md` when command syntax or output changes.

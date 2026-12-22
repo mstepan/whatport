@@ -2,14 +2,30 @@
 compile_error!("whatport supports macOS only");
 
 use std::{
-    collections::HashSet,
-    env,
-    ffi::OsString,
-    fs,
-    num::NonZeroU16,
-    os::unix::ffi::OsStrExt,
-    process::{Command, ExitCode},
+    collections::HashSet, env, ffi::OsString, fs, num::NonZeroU16, os::unix::ffi::OsStrExt,
+    process::ExitCode,
 };
+
+use libproc::{
+    libproc::{
+        bsd_info::BSDInfo,
+        file_info::{ListFDs, ProcFDType, pidfdinfo},
+        net_info::{SocketFDInfo, SocketInfoKind, TcpSIState},
+        proc_pid::{listpidinfo, name, pidinfo},
+    },
+    processes::{ProcFilter, pids_by_type},
+};
+
+fn listening_port(pid: i32, fd: i32) -> Option<u16> {
+    let socket = pidfdinfo::<SocketFDInfo>(pid, fd).ok()?.psi;
+    if !matches!(socket.soi_kind.into(), SocketInfoKind::Tcp) {
+        return None;
+    }
+    // SAFETY: soi_kind identifies pri_tcp as the active union member.
+    let tcp = unsafe { socket.soi_proto.pri_tcp };
+    matches!(tcp.tcpsi_state.into(), TcpSIState::Listen)
+        .then(|| u16::from_be(tcp.tcpsi_ini.insi_lport as u16))
+}
 
 fn expanded_star(args: &[OsString]) -> bool {
     // Without shell integration, a bare star arrives as directory entry names.
@@ -43,51 +59,50 @@ fn run() -> Result<(), String> {
         _ => return Err(USAGE.into()),
     };
     let prefix = pattern.strip_suffix('*');
-    let selector = match prefix {
-        Some(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => "-iTCP".to_owned(),
+    let exact = match prefix {
+        Some(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => None,
         Some(_) => return Err(USAGE.into()),
-        None => format!(
-            "-iTCP:{}",
-            pattern.parse::<NonZeroU16>().map_err(|_| USAGE)?
-        ),
+        None => Some(pattern.parse::<NonZeroU16>().map_err(|_| USAGE)?.get()),
     };
 
-    let output = Command::new("/usr/sbin/lsof")
-        .args(["-nP", "-a", &selector, "-sTCP:LISTEN", "-Fpcn"])
-        .output()
-        .map_err(|err| format!("Could not run lsof: {err}"))?;
-    if output.status.code() == Some(1) && output.stdout.is_empty() && output.stderr.is_empty() {
-        println!("No visible TCP listener on port {pattern}.");
-        return Ok(());
-    }
-    if !output.status.success() {
-        return Err(format!(
-            "lsof failed ({}): {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    eprint!("{}", String::from_utf8_lossy(&output.stderr));
-    let mut seen = HashSet::new();
-    let mut rows = vec![("PID", "TYPE", "APP", "PORT")];
-    let mut app = "";
-    let fields = String::from_utf8_lossy(&output.stdout);
-    let mut pid = "";
-    for field in fields.lines() {
-        if let Some(value) = field.strip_prefix('p') {
-            pid = value;
-        } else if let Some(value) = field.strip_prefix('c') {
-            app = value;
-        } else if let Some((_, port)) = field
-            .strip_prefix('n')
-            .and_then(|name| name.rsplit_once(':'))
-            && port.starts_with(prefix.unwrap_or(""))
-            && seen.insert((pid, port))
-        {
-            rows.push((pid, "TCP", app, port));
+    let mut rows = vec![(
+        "PID".to_owned(),
+        "TYPE",
+        "APP".to_owned(),
+        "PORT".to_owned(),
+    )];
+    let mut pids =
+        pids_by_type(ProcFilter::All).map_err(|err| format!("Could not list processes: {err}"))?;
+    pids.sort_unstable();
+    for pid in pids {
+        let pid = pid as i32;
+        // Processes may exit or deny access while their descriptors are enumerated.
+        let Ok(info) = pidinfo::<BSDInfo>(pid, 0) else {
+            continue;
+        };
+        let Ok(fds) = listpidinfo::<ListFDs>(pid, info.pbi_nfiles as usize) else {
+            continue;
+        };
+        let mut seen = HashSet::new();
+        let mut app = None;
+        for fd in fds {
+            if !matches!(fd.proc_fdtype.into(), ProcFDType::Socket) {
+                continue;
+            }
+            let Some(port) = listening_port(pid, fd.proc_fd) else {
+                continue;
+            };
+            if exact.is_some_and(|n| n != port) || !seen.insert(port) {
+                continue;
+            }
+            let port = port.to_string();
+            if port.starts_with(prefix.unwrap_or("")) {
+                let app = app.get_or_insert_with(|| name(pid).unwrap_or_else(|_| "?".into()));
+                rows.push((pid.to_string(), "TCP", app.clone(), port));
+            }
         }
     }
-    if seen.is_empty() {
+    if rows.len() == 1 {
         println!("No visible TCP listener on port {pattern}.");
         return Ok(());
     }
