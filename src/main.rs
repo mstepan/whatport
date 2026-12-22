@@ -81,10 +81,10 @@ fn run() -> Result<(), String> {
         } else if let Some((_, port)) = field
             .strip_prefix('n')
             .and_then(|name| name.rsplit_once(':'))
+            && port.starts_with(prefix.unwrap_or(""))
+            && seen.insert((pid, port))
         {
-            if port.starts_with(prefix.unwrap_or("")) && seen.insert((pid, port)) {
-                rows.push((pid, "TCP", app, port));
-            }
+            rows.push((pid, "TCP", app, port));
         }
     }
     if seen.is_empty() {
