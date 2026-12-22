@@ -1,6 +1,6 @@
 # whatport
 
-Find the process listening on a TCP port on macOS. Each row shows a process ID, protocol, application name, and port visible to your user.
+Find processes listening on TCP ports or using local UDP ports on macOS. Each row shows a process ID, protocol, application name, and port visible to your user.
 
 ## Install
 
@@ -15,7 +15,11 @@ cargo install --path .
 ```sh
 whatport 8080    # Exact port
 whatport '10*'   # Ports starting with 10, including 10, 1000, and 1024
-whatport '*'     # All listening TCP ports
+whatport '*'     # All listening TCP ports (TCP is the default)
+whatport -tcp    # All listening TCP ports
+whatport -udp    # All bound UDP ports, including connected UDP sockets
+whatport -udp 53 # Processes using local UDP port 53
+whatport -udp '10*' # Local UDP ports starting with 10
 ```
 
 For example, a local server on port 8080 might produce:

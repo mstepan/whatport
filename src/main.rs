@@ -16,15 +16,39 @@ use libproc::{
     processes::{ProcFilter, pids_by_type},
 };
 
-fn listening_port(pid: i32, fd: i32) -> Option<u16> {
-    let socket = pidfdinfo::<SocketFDInfo>(pid, fd).ok()?.psi;
-    if !matches!(socket.soi_kind.into(), SocketInfoKind::Tcp) {
-        return None;
+#[derive(Clone, Copy)]
+enum Protocol {
+    Tcp,
+    Udp,
+}
+
+impl Protocol {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Tcp => "TCP",
+            Self::Udp => "UDP",
+        }
     }
-    // SAFETY: soi_kind identifies pri_tcp as the active union member.
-    let tcp = unsafe { socket.soi_proto.pri_tcp };
-    matches!(tcp.tcpsi_state.into(), TcpSIState::Listen)
-        .then(|| u16::from_be(tcp.tcpsi_ini.insi_lport as u16))
+
+    fn local_port(self, pid: i32, fd: i32) -> Option<u16> {
+        let socket = pidfdinfo::<SocketFDInfo>(pid, fd).ok()?.psi;
+        let port = match (self, SocketInfoKind::from(socket.soi_kind)) {
+            (Self::Tcp, SocketInfoKind::Tcp) => {
+                // SAFETY: the TCP kind selects pri_tcp in the protocol union.
+                let tcp = unsafe { socket.soi_proto.pri_tcp };
+                if !matches!(tcp.tcpsi_state.into(), TcpSIState::Listen) {
+                    return None;
+                }
+                tcp.tcpsi_ini.insi_lport
+            }
+            (Self::Udp, SocketInfoKind::In) if socket.soi_protocol == libc::IPPROTO_UDP => {
+                // SAFETY: the Internet socket kind selects pri_in.
+                unsafe { socket.soi_proto.pri_in.insi_lport }
+            }
+            _ => return None,
+        };
+        NonZeroU16::new(u16::from_be(port as u16)).map(NonZeroU16::get)
+    }
 }
 
 fn expanded_star(args: &[OsString]) -> bool {
@@ -45,9 +69,25 @@ fn expanded_star(args: &[OsString]) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    const USAGE: &str = "Usage: whatport <port | 'prefix*' | '*'>";
+    const USAGE: &str = "Usage: whatport [-tcp | -udp] [port | 'prefix*' | '*']";
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let pattern = match args.as_slice() {
+    let mut protocol = None;
+    let mut operands = Vec::new();
+    for arg in args {
+        let selected = match arg.to_str() {
+            Some("-tcp") => Protocol::Tcp,
+            Some("-udp") => Protocol::Udp,
+            _ => {
+                operands.push(arg);
+                continue;
+            }
+        };
+        if protocol.replace(selected).is_some() {
+            return Err(USAGE.into());
+        }
+    }
+    let pattern = match operands.as_slice() {
+        [] if protocol.is_some() => "*",
         [arg]
             if arg
                 .to_str()
@@ -55,9 +95,10 @@ fn run() -> Result<(), String> {
         {
             arg.to_str().unwrap()
         }
-        _ if expanded_star(&args) => "*",
+        _ if expanded_star(&operands) => "*",
         _ => return Err(USAGE.into()),
     };
+    let protocol = protocol.unwrap_or(Protocol::Tcp);
     let prefix = pattern.strip_suffix('*');
     let exact = match prefix {
         Some(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => None,
@@ -89,7 +130,7 @@ fn run() -> Result<(), String> {
             if !matches!(fd.proc_fdtype.into(), ProcFDType::Socket) {
                 continue;
             }
-            let Some(port) = listening_port(pid, fd.proc_fd) else {
+            let Some(port) = protocol.local_port(pid, fd.proc_fd) else {
                 continue;
             };
             if exact.is_some_and(|n| n != port) || !seen.insert(port) {
@@ -98,12 +139,16 @@ fn run() -> Result<(), String> {
             let port = port.to_string();
             if port.starts_with(prefix.unwrap_or("")) {
                 let app = app.get_or_insert_with(|| name(pid).unwrap_or_else(|_| "?".into()));
-                rows.push((pid.to_string(), "TCP", app.clone(), port));
+                rows.push((pid.to_string(), protocol.label(), app.clone(), port));
             }
         }
     }
     if rows.len() == 1 {
-        println!("No visible TCP listener on port {pattern}.");
+        let description = match protocol {
+            Protocol::Tcp => "TCP listener",
+            Protocol::Udp => "UDP socket",
+        };
+        println!("No visible {description} on port {pattern}.");
         return Ok(());
     }
     let pid_width = rows.iter().map(|row| row.0.len()).max().unwrap();
