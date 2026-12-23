@@ -16,6 +16,8 @@ use libproc::{
     processes::{ProcFilter, pids_by_type},
 };
 
+const UNDEFINED_APP_NAME: &str = "?";
+
 #[derive(Clone, Copy)]
 enum Protocol {
     Tcp,
@@ -145,7 +147,8 @@ fn run() -> Result<(), String> {
             }
             let port = port.to_string();
             if port.starts_with(prefix.unwrap_or("")) {
-                let app = app.get_or_insert_with(|| name(pid).unwrap_or_else(|_| "?".into()));
+                let app = app
+                    .get_or_insert_with(|| name(pid).unwrap_or_else(|_| UNDEFINED_APP_NAME.into()));
                 rows.push((pid.to_string(), protocol.label(), app.clone(), port));
             }
         }
