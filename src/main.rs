@@ -77,6 +77,8 @@ impl Protocol {
     }
 }
 
+const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
+
 fn expanded_star(args: &[OsString]) -> bool {
     // Without shell integration, a bare star arrives as directory entry names.
     let include_hidden = args.iter().any(|arg| arg.as_bytes().starts_with(b"."));
@@ -95,7 +97,6 @@ fn expanded_star(args: &[OsString]) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut protocol = None;
     let mut operands = Vec::new();
@@ -171,7 +172,7 @@ fn run() -> Result<(), String> {
         }
     }
     if rows.len() == 1 {
-        println!("No visible {} on port {pattern}.", protocol.description());
+        println!("No visible {} on port {}.", protocol.description(), pattern);
         return Ok(());
     }
     let pid_width = rows.iter().map(|row| row.pid.len()).max().unwrap();
