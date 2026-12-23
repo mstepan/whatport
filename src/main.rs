@@ -3,7 +3,7 @@ compile_error!("whatport supports macOS only");
 
 use std::{
     collections::HashSet, env, ffi::OsString, fs, num::NonZeroU16, os::unix::ffi::OsStrExt,
-    process::ExitCode,
+    process::ExitCode, sync::LazyLock,
 };
 
 use libproc::{
@@ -17,6 +17,23 @@ use libproc::{
 };
 
 const UNDEFINED_APP_NAME: &str = "?";
+
+#[derive(Clone)]
+struct PortInfoLine {
+    pid: String,
+    kind: &'static str,
+    app: String,
+    port: String,
+}
+
+static HEADER: LazyLock<Vec<PortInfoLine>> = LazyLock::new(|| {
+    vec![PortInfoLine {
+        pid: "PID".into(),
+        kind: "TYPE",
+        app: "APP".into(),
+        port: "PORT".into(),
+    }]
+});
 
 #[derive(Clone, Copy)]
 enum Protocol {
@@ -115,12 +132,7 @@ fn run() -> Result<(), String> {
         None => Some(pattern.parse::<NonZeroU16>().map_err(|_| USAGE)?.get()),
     };
 
-    let mut rows = vec![(
-        "PID".to_owned(),
-        "TYPE",
-        "APP".to_owned(),
-        "PORT".to_owned(),
-    )];
+    let mut rows = HEADER.clone();
     let mut pids =
         pids_by_type(ProcFilter::All).map_err(|err| format!("Could not list processes: {err}"))?;
     pids.sort_unstable();
@@ -149,7 +161,12 @@ fn run() -> Result<(), String> {
             if port.starts_with(prefix.unwrap_or("")) {
                 let app = app
                     .get_or_insert_with(|| name(pid).unwrap_or_else(|_| UNDEFINED_APP_NAME.into()));
-                rows.push((pid.to_string(), protocol.label(), app.clone(), port));
+                rows.push(PortInfoLine {
+                    pid: pid.to_string(),
+                    kind: protocol.label(),
+                    app: app.clone(),
+                    port,
+                });
             }
         }
     }
@@ -157,10 +174,17 @@ fn run() -> Result<(), String> {
         println!("No visible {} on port {pattern}.", protocol.description());
         return Ok(());
     }
-    let pid_width = rows.iter().map(|row| row.0.len()).max().unwrap();
-    let app_width = rows.iter().map(|row| row.2.chars().count()).max().unwrap();
-    for (pid, kind, app, port) in rows {
-        println!("{pid:<pid_width$}  {kind:<4}  {app:<app_width$}  {port}");
+    let pid_width = rows.iter().map(|row| row.pid.len()).max().unwrap();
+    let app_width = rows
+        .iter()
+        .map(|row| row.app.chars().count())
+        .max()
+        .unwrap();
+    for row in rows {
+        println!(
+            "{:<pid_width$}  {:<4}  {:<app_width$}  {}",
+            row.pid, row.kind, row.app, row.port
+        );
     }
     Ok(())
 }
