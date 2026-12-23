@@ -30,6 +30,13 @@ impl Protocol {
         }
     }
 
+    fn description(self) -> &'static str {
+        match self {
+            Self::Tcp => "TCP listener",
+            Self::Udp => "UDP socket",
+        }
+    }
+
     fn local_port(self, pid: i32, fd: i32) -> Option<u16> {
         let socket = pidfdinfo::<SocketFDInfo>(pid, fd).ok()?.psi;
         let port = match (self, SocketInfoKind::from(socket.soi_kind)) {
@@ -144,11 +151,7 @@ fn run() -> Result<(), String> {
         }
     }
     if rows.len() == 1 {
-        let description = match protocol {
-            Protocol::Tcp => "TCP listener",
-            Protocol::Udp => "UDP socket",
-        };
-        println!("No visible {description} on port {pattern}.");
+        println!("No visible {} on port {pattern}.", protocol.description());
         return Ok(());
     }
     let pid_width = rows.iter().map(|row| row.0.len()).max().unwrap();
