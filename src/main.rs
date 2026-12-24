@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "macos"))]
 compile_error!("whatport supports macOS only");
 
-use std::{collections::HashSet, env, num::NonZeroU16, process::ExitCode, sync::LazyLock};
+use std::{collections::HashSet, env, num::NonZeroU16, process::ExitCode};
 
 use libproc::{
     libproc::{
@@ -15,22 +15,12 @@ use libproc::{
 
 const UNDEFINED_APP_NAME: &str = "?";
 
-#[derive(Clone)]
 struct PortInfoLine {
     pid: String,
     kind: &'static str,
     app: String,
     port: String,
 }
-
-static HEADER: LazyLock<Vec<PortInfoLine>> = LazyLock::new(|| {
-    vec![PortInfoLine {
-        pid: "PID".into(),
-        kind: "TYPE",
-        app: "APP".into(),
-        port: "PORT".into(),
-    }]
-});
 
 #[derive(Clone, Copy)]
 enum Protocol {
@@ -100,7 +90,7 @@ fn run() -> Result<(), String> {
         None => Some(pattern.parse::<NonZeroU16>().map_err(|_| USAGE)?.get()),
     };
 
-    let mut rows = HEADER.clone();
+    let mut rows = Vec::new();
     let mut pids =
         pids_by_type(ProcFilter::All).map_err(|err| format!("Could not list processes: {err}"))?;
     pids.sort_unstable();
@@ -138,23 +128,31 @@ fn run() -> Result<(), String> {
             }
         }
     }
-    if rows.len() == 1 {
+    if rows.is_empty() {
         println!("No visible {} on port {}.", protocol.description(), pattern);
-        return Ok(());
+    } else {
+        print_table(&rows);
     }
-    let pid_width = rows.iter().map(|row| row.pid.len()).max().unwrap();
+    Ok(())
+}
+
+fn print_table(rows: &[PortInfoLine]) {
+    let pid_width = rows
+        .iter()
+        .map(|row| row.pid.len())
+        .fold("PID".len(), usize::max);
     let app_width = rows
         .iter()
         .map(|row| row.app.chars().count())
-        .max()
-        .unwrap();
+        .fold("APP".len(), usize::max);
+    let print_row = |pid: &str, kind: &str, app: &str, port: &str| {
+        println!("{pid:<pid_width$}  {kind:<4}  {app:<app_width$}  {port}");
+    };
+
+    print_row("PID", "TYPE", "APP", "PORT");
     for row in rows {
-        println!(
-            "{:<pid_width$}  {:<4}  {:<app_width$}  {}",
-            row.pid, row.kind, row.app, row.port
-        );
+        print_row(&row.pid, row.kind, &row.app, &row.port);
     }
-    Ok(())
 }
 
 fn main() -> ExitCode {
