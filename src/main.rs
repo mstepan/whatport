@@ -90,6 +90,20 @@ fn run() -> Result<(), String> {
         None => Some(pattern.parse::<NonZeroU16>().map_err(|_| USAGE)?.get()),
     };
 
+    let rows = gather_process_info(protocol, exact, prefix.unwrap_or(""))?;
+    if rows.is_empty() {
+        println!("No visible {} on port {}.", protocol.description(), pattern);
+    } else {
+        print_table(&rows);
+    }
+    Ok(())
+}
+
+fn gather_process_info(
+    protocol: Protocol,
+    exact: Option<u16>,
+    prefix: &str,
+) -> Result<Vec<PortInfoLine>, String> {
     let mut rows = Vec::new();
     let mut pids =
         pids_by_type(ProcFilter::All).map_err(|err| format!("Could not list processes: {err}"))?;
@@ -116,7 +130,7 @@ fn run() -> Result<(), String> {
                 continue;
             }
             let port = port.to_string();
-            if port.starts_with(prefix.unwrap_or("")) {
+            if port.starts_with(prefix) {
                 let app = app
                     .get_or_insert_with(|| name(pid).unwrap_or_else(|_| UNDEFINED_APP_NAME.into()));
                 rows.push(PortInfoLine {
@@ -128,12 +142,7 @@ fn run() -> Result<(), String> {
             }
         }
     }
-    if rows.is_empty() {
-        println!("No visible {} on port {}.", protocol.description(), pattern);
-    } else {
-        print_table(&rows);
-    }
-    Ok(())
+    Ok(rows)
 }
 
 fn print_table(rows: &[PortInfoLine]) {
