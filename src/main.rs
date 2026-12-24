@@ -77,27 +77,22 @@ impl Protocol {
 const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
 
 fn run() -> Result<(), String> {
-    let mut protocol = None;
-    let mut operands = Vec::new();
-    for arg in env::args_os().skip(1) {
-        let selected = match arg.to_str() {
-            Some("--tcp") => Protocol::Tcp,
-            Some("--udp") => Protocol::Udp,
-            _ => {
-                operands.push(arg);
-                continue;
-            }
-        };
-        if protocol.replace(selected).is_some() {
-            return Err(USAGE.into());
-        }
-    }
+    let (flags, operands): (Vec<_>, Vec<_>) = env::args_os()
+        .skip(1)
+        .partition(|arg| arg.as_encoded_bytes().starts_with(b"--"));
+
+    let protocol = match flags.as_slice() {
+        [] => Protocol::Tcp,
+        [flag] if flag == "--tcp" => Protocol::Tcp,
+        [flag] if flag == "--udp" => Protocol::Udp,
+        _ => return Err(USAGE.to_owned()),
+    };
+
     let pattern = match operands.as_slice() {
         [] => "*",
         [arg] => arg.to_str().ok_or(USAGE)?,
         _ => return Err(USAGE.into()),
     };
-    let protocol = protocol.unwrap_or(Protocol::Tcp);
     let prefix = pattern.strip_suffix('*');
     let exact = match prefix {
         Some(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => None,

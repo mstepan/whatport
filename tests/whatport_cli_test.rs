@@ -91,3 +91,15 @@ fn lists_only_the_selected_protocol() {
         }
     }
 }
+
+#[test]
+fn rejects_multiple_protocol_flags() {
+    for flags in [["--tcp", "--udp"], ["--udp", "--udp"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_whatport"))
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(output.stderr.starts_with(b"Usage:"));
+    }
+}
