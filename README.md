@@ -13,9 +13,10 @@ cargo install --path .
 ## Usage
 
 ```sh
-whatport 8080    # Exact port
-whatport '10*'   # Ports starting with 10, including 10, 1000, and 1024
-whatport '*'     # All listening TCP ports (TCP is the default)
+whatport         # All listening TCP ports
+whatport 8080    # Exact TCP port
+whatport '80*'   # TCP ports starting with 80, including 80, 8000, and 8080
+whatport '*'     # Same as whatport
 whatport --tcp    # All listening TCP ports
 whatport --udp    # All bound UDP ports, including connected UDP sockets
 whatport --udp 53 # Processes using local UDP port 53
@@ -29,9 +30,4 @@ PID  TYPE  APP    PORT
 123  TCP   httpd  8080
 ```
 
-Quote wildcard patterns to prevent the shell from expanding them into filenames. To use bare wildcards in an interactive Bash or Zsh session, load the helper from the project directory:
-
-```sh
-source ./whatport-shell.sh
-whatport *
-```
+Quote wildcard patterns so the shell passes them to whatport without expanding them into filenames.

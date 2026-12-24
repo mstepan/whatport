@@ -5,9 +5,15 @@ fn finds_the_process_listening_on_a_local_port() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
     let prefix = &port[..port.len() - 1];
-    for pattern in [port.clone(), format!("{prefix}*"), "*".into()] {
+    let prefix_pattern = format!("{prefix}*");
+    for pattern in [
+        None,
+        Some(port.as_str()),
+        Some(prefix_pattern.as_str()),
+        Some("*"),
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_whatport"))
-            .arg(&pattern)
+            .args(pattern)
             .output()
             .unwrap();
         assert!(output.status.success(), "{:?}", output.stderr);
@@ -29,7 +35,7 @@ fn finds_the_process_listening_on_a_local_port() {
             assert_eq!(fields.next(), Some("TCP"));
             assert!(fields.next().is_some());
             found |= printed_pid == pid && printed_port == port;
-            if let Some(prefix) = pattern.strip_suffix('*') {
+            if let Some(prefix) = pattern.and_then(|s| s.strip_suffix('*')) {
                 assert!(printed_port.starts_with(prefix));
             }
         }
@@ -38,21 +44,14 @@ fn finds_the_process_listening_on_a_local_port() {
 }
 
 #[test]
-fn accepts_unquoted_star_expanded_by_the_shell() {
+fn rejects_filenames_from_shell_expansion() {
     let output = Command::new("/bin/sh")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(["-c", r#"exec "$0" *"#, env!("CARGO_BIN_EXE_whatport")])
         .output()
         .unwrap();
-    assert!(output.status.success(), "{:?}", output.stderr);
-    let literal = Command::new(env!("CARGO_BIN_EXE_whatport"))
-        .arg("*")
-        .output()
-        .unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout).lines().next(),
-        String::from_utf8_lossy(&literal.stdout).lines().next()
-    );
+    assert!(!output.status.success());
+    assert!(output.stderr.starts_with(b"Usage:"));
 }
 
 #[test]

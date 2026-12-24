@@ -1,10 +1,7 @@
 #[cfg(not(target_os = "macos"))]
 compile_error!("whatport supports macOS only");
 
-use std::{
-    collections::HashSet, env, ffi::OsString, fs, num::NonZeroU16, os::unix::ffi::OsStrExt,
-    process::ExitCode, sync::LazyLock,
-};
+use std::{collections::HashSet, env, num::NonZeroU16, process::ExitCode, sync::LazyLock};
 
 use libproc::{
     libproc::{
@@ -79,28 +76,10 @@ impl Protocol {
 
 const USAGE: &str = "Usage: whatport [--tcp | --udp] [port | 'prefix*' | '*']";
 
-fn expanded_star(args: &[OsString]) -> bool {
-    // Without shell integration, a bare star arrives as directory entry names.
-    let include_hidden = args.iter().any(|arg| arg.as_bytes().starts_with(b"."));
-    let Ok(entries) = fs::read_dir(".") else {
-        return false;
-    };
-    let mut names = HashSet::new();
-    for entry in entries {
-        let Ok(entry) = entry else { return false };
-        let name = entry.file_name();
-        if include_hidden || !name.as_bytes().starts_with(b".") {
-            names.insert(name);
-        }
-    }
-    !args.is_empty() && args.len() == names.len() && args.iter().all(|arg| names.remove(arg))
-}
-
 fn run() -> Result<(), String> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
     let mut protocol = None;
     let mut operands = Vec::new();
-    for arg in args {
+    for arg in env::args_os().skip(1) {
         let selected = match arg.to_str() {
             Some("--tcp") => Protocol::Tcp,
             Some("--udp") => Protocol::Udp,
@@ -114,15 +93,8 @@ fn run() -> Result<(), String> {
         }
     }
     let pattern = match operands.as_slice() {
-        [] if protocol.is_some() => "*",
-        [arg]
-            if arg
-                .to_str()
-                .is_some_and(|s| s.ends_with('*') || s.parse::<NonZeroU16>().is_ok()) =>
-        {
-            arg.to_str().unwrap()
-        }
-        _ if expanded_star(&operands) => "*",
+        [] => "*",
+        [arg] => arg.to_str().ok_or(USAGE)?,
         _ => return Err(USAGE.into()),
     };
     let protocol = protocol.unwrap_or(Protocol::Tcp);
