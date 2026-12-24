@@ -23,11 +23,29 @@ whatport --udp 53 # Processes using local UDP port 53
 whatport --udp '10*' # Local UDP ports starting with 10
 ```
 
-For example, a local server on port 8080 might produce:
+## Examples
+
+Find out what's listening on port 8787.
 
 ```text
-PID  TYPE  APP    PORT
-123  TCP   httpd  8080
+$ whatport 8787
+PID    TYPE  APP            PORT
+12462  TCP   caveman-proxy  8787
 ```
 
-Quote wildcard patterns so the shell passes them to whatport without expanding them into filenames.
+Check which development servers are listening on ports starting with 80.
+
+```text
+$ whatport '80*'
+PID    TYPE  APP     PORT
+18342  TCP   Python  8000
+20715  TCP   node    8080
+```
+
+Identify the process using UDP port 5353 for multicast DNS.
+
+```text
+$ whatport --udp 5353
+PID  TYPE  APP            PORT
+358  UDP   mDNSResponder  5353
+```
