@@ -146,16 +146,16 @@ fn gather_process_info(
 }
 
 fn print_table(rows: &[PortInfoLine]) {
-    let pid_width = rows
+    let pid_column_width = rows
         .iter()
         .map(|row| row.pid.len())
         .fold("PID".len(), usize::max);
-    let app_width = rows
+    let app_column_width = rows
         .iter()
         .map(|row| row.app.chars().count())
         .fold("APP".len(), usize::max);
     let print_row = |pid: &str, kind: &str, app: &str, port: &str| {
-        println!("{pid:<pid_width$}  {kind:<4}  {app:<app_width$}  {port}");
+        println!("{pid:<pid_column_width$}  {kind:<4}  {app:<app_column_width$}  {port}");
     };
 
     print_row("PID", "TYPE", "APP", "PORT");
