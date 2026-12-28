@@ -116,6 +116,11 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
+fn process_fds(pid: i32) -> Result<Vec<ProcFDInfo>, String> {
+    let info = pidinfo::<BSDInfo>(pid, 0)?;
+    listpidinfo::<ListFDs>(pid, info.pbi_nfiles as usize)
+}
+
 fn gather_process_info(
     protocol: Protocol,
     exact: Option<u16>,
@@ -128,10 +133,7 @@ fn gather_process_info(
     for pid in pids {
         let pid = pid as i32;
         // Processes may exit or deny access while their descriptors are enumerated.
-        let Ok(info) = pidinfo::<BSDInfo>(pid, 0) else {
-            continue;
-        };
-        let Ok(fds) = listpidinfo::<ListFDs>(pid, info.pbi_nfiles as usize) else {
+        let Ok(fds) = process_fds(pid) else {
             continue;
         };
         let mut seen = HashSet::new();
