@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "macos"))]
 compile_error!("whatport supports macOS only");
 
-use std::{collections::HashSet, env, num::NonZeroU16, process::ExitCode};
+use std::{collections::HashSet, env, ffi::OsString, num::NonZeroU16, process::ExitCode};
 
 use libproc::{
     libproc::{
@@ -29,6 +29,15 @@ enum Protocol {
 }
 
 impl Protocol {
+    fn from_flags(flags: &[OsString]) -> Option<Self> {
+        match flags {
+            [] => Some(Self::Tcp),
+            [flag] if flag == "--tcp" => Some(Self::Tcp),
+            [flag] if flag == "--udp" => Some(Self::Udp),
+            _ => None,
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Tcp => "TCP",
@@ -88,12 +97,7 @@ fn run() -> Result<(), String> {
         .skip(1)
         .partition(|arg| arg.as_encoded_bytes().starts_with(b"--"));
 
-    let protocol = match flags.as_slice() {
-        [] => Protocol::Tcp,
-        [flag] if flag == "--tcp" => Protocol::Tcp,
-        [flag] if flag == "--udp" => Protocol::Udp,
-        _ => return Err(USAGE.to_owned()),
-    };
+    let protocol = Protocol::from_flags(&flags).ok_or(USAGE)?;
 
     let pattern = match operands.as_slice() {
         [] => "*",
