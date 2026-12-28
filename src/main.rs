@@ -116,11 +116,6 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
-fn process_fds(pid: i32) -> Result<Vec<ProcFDInfo>, String> {
-    let info = pidinfo::<BSDInfo>(pid, 0)?;
-    listpidinfo::<ListFDs>(pid, info.pbi_nfiles as usize)
-}
-
 fn gather_process_info(
     protocol: Protocol,
     exact: Option<u16>,
@@ -137,25 +132,32 @@ fn gather_process_info(
             continue;
         };
         let mut seen = HashSet::new();
-        let mut app = None;
+
         for fd in fds {
             let Some(port) = protocol.matching_port(pid, fd, exact, &mut seen) else {
                 continue;
             };
             let port = port.to_string();
             if port.starts_with(prefix) {
-                let app = app
-                    .get_or_insert_with(|| name(pid).unwrap_or_else(|_| UNDEFINED_APP_NAME.into()));
                 rows.push(PortInfoLine {
                     pid: pid.to_string(),
                     kind: protocol.label(),
-                    app: app.clone(),
+                    app: app_name_by_pid(pid),
                     port,
                 });
             }
         }
     }
     Ok(rows)
+}
+
+fn process_fds(pid: i32) -> Result<Vec<ProcFDInfo>, String> {
+    let info = pidinfo::<BSDInfo>(pid, 0)?;
+    listpidinfo::<ListFDs>(pid, info.pbi_nfiles as usize)
+}
+
+fn app_name_by_pid(pid: i32) -> String {
+    name(pid).unwrap_or_else(|_| UNDEFINED_APP_NAME.into())
 }
 
 fn print_table(rows: &[PortInfoLine]) {
