@@ -6,7 +6,7 @@ use std::{collections::HashSet, env, num::NonZeroU16, process::ExitCode};
 use libproc::{
     libproc::{
         bsd_info::BSDInfo,
-        file_info::{ListFDs, ProcFDType, pidfdinfo},
+        file_info::{ListFDs, ProcFDInfo, ProcFDType, pidfdinfo},
         net_info::{SocketFDInfo, SocketInfoKind, TcpSIState},
         proc_pid::{listpidinfo, name, pidinfo},
     },
@@ -41,6 +41,23 @@ impl Protocol {
             Self::Tcp => "TCP listener",
             Self::Udp => "UDP socket",
         }
+    }
+
+    fn matching_port(
+        self,
+        pid: i32,
+        fd: ProcFDInfo,
+        exact: Option<u16>,
+        seen: &mut HashSet<u16>,
+    ) -> Option<u16> {
+        if !matches!(fd.proc_fdtype.into(), ProcFDType::Socket) {
+            return None;
+        }
+        let port = self.local_port(pid, fd.proc_fd)?;
+        if exact.is_some_and(|n| n != port) || !seen.insert(port) {
+            return None;
+        }
+        Some(port)
     }
 
     fn local_port(self, pid: i32, fd: i32) -> Option<u16> {
@@ -120,15 +137,9 @@ fn gather_process_info(
         let mut seen = HashSet::new();
         let mut app = None;
         for fd in fds {
-            if !matches!(fd.proc_fdtype.into(), ProcFDType::Socket) {
-                continue;
-            }
-            let Some(port) = protocol.local_port(pid, fd.proc_fd) else {
+            let Some(port) = protocol.matching_port(pid, fd, exact, &mut seen) else {
                 continue;
             };
-            if exact.is_some_and(|n| n != port) || !seen.insert(port) {
-                continue;
-            }
             let port = port.to_string();
             if port.starts_with(prefix) {
                 let app = app
