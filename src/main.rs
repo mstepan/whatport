@@ -126,10 +126,10 @@ fn gather_process_info(
     exact: Option<u16>,
     prefix: &str,
 ) -> Result<Vec<PortInfoLine>, String> {
-    let mut rows = Vec::new();
     let mut pids =
         pids_by_type(ProcFilter::All).map_err(|err| format!("Could not list processes: {err}"))?;
     pids.sort_unstable();
+    let mut rows = Vec::with_capacity(pids.len());
     for pid in pids {
         let pid = pid as i32;
         // Processes may exit or deny access while their descriptors are enumerated.
